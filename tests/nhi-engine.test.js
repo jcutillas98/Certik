@@ -365,10 +365,17 @@ describe('6. Facets', () => {
     assert.equal(sum(f.env.map(o => o.count)), total);
     assert.equal(sum(f.owner.map(o => o.count)), total);
   });
-  it('agents facets: no type facet, provider ignores own filter', () => {
+  it('agents facets: type = execution identity types of filtered agents; provider ignores own filter', () => {
     const { api } = env('enterprise');
     const f = api.facets(CTX, { scope: 'agents', period: 30, filters: { provider: ['GCP'] } });
-    assert.equal(f.type, undefined);
+    assert.ok(Array.isArray(f.type) && f.type.length > 0);
+    // Sólo tipos que son realmente identidad de ejecución, del proveedor filtrado y con recuento > 0.
+    for (const op of f.type) {
+      assert.equal(op.provider, 'GCP'); assert.ok(op.count > 0);
+      const n = api.list(CTX, { scope: 'agents', period: 30, filters: { provider: ['GCP'], type: [op.value] }, pageSize: 1 }).total;
+      assert.equal(op.count, n, `type facet ${op.value} count must match filtered agents`);
+    }
+    assert.ok(!f.type.some(op => op.value === 'gcp_wif'), 'WIF is never an execution identity in the model');
     assert.equal(sum(f.provider.map(o => o.count)), api.summary(CTX, { scope: 'agents', period: 30 }).total);
     assert.equal(sum(f.env.map(o => o.count)), api.summary(CTX, { scope: 'agents', period: 30, filters: { provider: ['GCP'] } }).total);
   });

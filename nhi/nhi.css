@@ -217,3 +217,8 @@
 @media(max-width:1260px){.obs{grid-template-columns:200px minmax(0,1fr) 230px}.nhi-dist{grid-template-columns:1fr 1fr}.nhi-kpis{grid-template-columns:repeat(3,minmax(0,1fr))}.nhi-kpi:nth-child(4){border-left:0}.nhi-kpi:nth-child(n+4){border-top:1px solid #edf1f7}}
 @media(max-width:1000px){.obs{grid-template-columns:1fr}.obs-copy{padding:20px 20px 0}.obs-side{padding:0 18px 18px}.nhi-grid.c2,.nhi-grid.c21,.nhi-grid.c3{grid-template-columns:1fr}.spark-grid{grid-template-columns:1fr 1fr}.nhi-figs{grid-template-columns:1fr 1fr}}
 @media(max-width:680px){.nhi-kpis{grid-template-columns:1fr 1fr}.nhi-kpi{border-left:0;border-top:1px solid #edf1f7}.nhi-dist,.spark-grid,.kv,.riskparts{grid-template-columns:1fr}.nhi-period{margin-left:0}.cov-row{grid-template-columns:1fr}.ind{grid-template-columns:minmax(0,1fr) 60px 14px}.ind .bar{display:none}}
+
+/* Elementos no interactivos: sin cursor ni realce */
+.obs-node.static{cursor:default}.obs-node.static:hover .halo{opacity:.18}
+div.lrow,.lrow.static{cursor:default}div.lrow:hover,.lrow.static:hover{background:none}
+.violet-row.static{cursor:default}.violet-row.static:hover{border-color:#e7e1ff}

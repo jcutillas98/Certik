@@ -142,7 +142,7 @@
     // Cada clave = un indicador. Se usa para KPI, agrupación, listado y "Ver en inventario".
     function nhiPred(key, o, d) {
       const P = d.P, X = o.ds.identities;
-      const [k, v] = String(key).split(':');
+      const [k, ...rest] = String(key).split(':'); const v = decodeURIComponent(rest.join(':'));
       switch (k) {
         case 'all': return () => true;
         case 'agentic': return i => X[i].agentIds.length > 0;
@@ -153,7 +153,8 @@
         case 'owner_assigned': return i => X[i].ownerState === 'assigned';
         case 'evaluable': return i => X[i].perim === 'learned';
         case 'deviating': return i => d.active[i].length > 0;
-        case 'unused': return i => X[i].logs !== 'none' && (X[i].lastSeen === null || X[i].lastSeen >= P);
+        case 'unused': return i => X[i].logs === 'full' && X[i].hist >= P && (X[i].lastSeen === null || X[i].lastSeen >= P);
+        case 'unused_unknown': return i => X[i].logs !== 'none' && !(X[i].logs === 'full' && X[i].hist >= P) && (X[i].lastSeen === null || X[i].lastSeen >= P);
         case 'activity_unknown': return i => X[i].logs === 'none';
         case 'persistent': return i => X[i].persist;
         case 'old_creds': return i => X[i].persist && X[i].credAge !== null && X[i].credAge > 90 && X[i].rotated === null;
@@ -183,7 +184,9 @@
         case 'primary': return i => d.primary[i] === v;
         case 'cat': return i => d.active[i].some(x => x.c === v);
         case 'pattern': return i => d.active[i].some(x => x.p === v);
-        case 'stopped': return i => X[i].devs.some(x => stoppedState(X[i], x) === 'stopped');
+        case 'stopped': return i => X[i].devs.some(x => x.l >= 7 && x.l < P && stoppedState(X[i], x) === 'stopped');
+        case 'started': return i => X[i].devs.length > 0 && Math.max(...X[i].devs.map(x => x.f)) < P;
+        case 'catpattern': { const [c, p] = v.split(':'); return i => d.active[i].some(x => x.c === c && x.p === p); }
         case 'perm_growth': return i => X[i].permGrowth.some(g => g.d < P);
         case 'gov': return i => d.gov[i] === v;
         case 'type': return i => X[i].type === v;
@@ -198,7 +201,7 @@
     }
     function agentPred(key, o, d) {
       const P = d.P, A = o.ds.agents;
-      const [k, v] = String(key).split(':');
+      const [k, ...rest] = String(key).split(':'); const v = decodeURIComponent(rest.join(':'));
       switch (k) {
         case 'all': return () => true;
         case 'active': return i => A[i].lastSeen !== null && A[i].lastSeen < P;
@@ -211,7 +214,7 @@
         case 'sponsor_unknown': return i => A[i].sponsorState === 'unknown';
         case 'purpose': return i => A[i].purpose === v;
         case 'out_purpose': return i => A[i].outPurpose.length > 0;
-        case 'out_purpose_habitual': return i => A[i].outPurpose.some(x => x.habitual);
+        case 'out_purpose_habitual': return i => A[i].perim === 'learned' && A[i].outPurpose.some(x => x.habitual);
         case 'out_purpose_new': return i => A[i].outPurpose.some(x => !x.habitual);
         case 'deviating': return i => d.aActive[i].length > 0;
         case 'shared_exec': return i => d.aShared[i];
@@ -231,6 +234,8 @@
         case 'primary': return i => d.aPrimary[i] === v;
         case 'cat': return i => d.aActive[i].some(x => x.c === v);
         case 'pattern': return i => d.aActive[i].some(x => x.p === v);
+        case 'catpattern': { const [c, p] = v.split(':'); return i => d.aActive[i].some(x => x.c === c && x.p === p); }
+        case 'started': return i => A[i].devs.length > 0 && Math.max(...A[i].devs.map(x => x.f)) < P;
         case 'platform': return i => A[i].platform === v;
         case 'provider': return i => A[i].provider === v;
         case 'env': return i => A[i].env === v;
@@ -261,11 +266,11 @@
     }
 
     // ---- Resumen ------------------------------------------------------------------------------
-    const NHI_KPIS = ['all', 'agentic', 'risk_hc', 'level:critical', 'owner_none', 'owner_unknown', 'owner_assigned', 'evaluable', 'deviating', 'unused', 'activity_unknown',
+    const NHI_KPIS = ['all', 'agentic', 'risk_hc', 'level:critical', 'owner_none', 'owner_unknown', 'owner_assigned', 'evaluable', 'deviating', 'unused', 'unused_unknown', 'activity_unknown', 'started', 'perm_growth',
       'persistent', 'old_creds', 'cred_age_unknown', 'shared', 'unknown_consumers', 'consumers_unavailable', 'elevated', 'unused_perms', 'unused_perms_unknown', 'risky_auth', 'sensitive',
       'app_none', 'app_unknown', 'cert_pending', 'cert_expired', 'cert_none', 'risky_pending', 'justif_missing', 'justif_unknown', 'hist_sufficient', 'unattributable', 'logs_partial', 'new_period', 'stopped'];
     const AGENT_KPIS = ['all', 'active', 'activity_unknown', 'risk_hc', 'level:critical', 'tech_none', 'tech_unknown', 'sponsor_none', 'sponsor_unknown', 'purpose:validated', 'purpose:pending', 'purpose:undefined',
-      'out_purpose', 'out_purpose_habitual', 'out_purpose_new', 'deviating', 'shared_exec', 'attribution_low', 'attribution:none', 'attribution:partial', 'sensitive', 'delegation', 'external', 'invokes_agents', 'evaluable', 'hist_sufficient', 'unattributable', 'logs_partial', 'new_period'];
+      'out_purpose', 'out_purpose_habitual', 'out_purpose_new', 'deviating', 'shared_exec', 'attribution_low', 'attribution:none', 'attribution:partial', 'sensitive', 'delegation', 'external', 'invokes_agents', 'evaluable', 'hist_sufficient', 'unattributable', 'logs_partial', 'new_period', 'started'];
     // Indicadores de periodo con comparativa calculable a partir del histórico real.
     const PREV = {
       new_period: (o, P) => { const X = o.ds.identities; return i => X[i].discovered >= P && X[i].discovered < 2 * P && X[i].discovered < o.ds.obsDays; },
@@ -353,7 +358,7 @@
             c.patterns++; c.events += dv.n; c.mix[dv.p]++; patterns++; events += dv.n; patTotals[dv.p]++;
           }
         }
-        if (isA && items[i].outPurpose.some(x => x.habitual)) { if (st === 'inside') purposeInside++; else if (st === 'outside') purposeOutside++; else purposeNotEval++; }
+        if (isA && items[i].perim === 'learned' && items[i].outPurpose.some(x => x.habitual)) { if (st === 'inside') purposeInside++; else if (st === 'outside') purposeOutside++; else purposeNotEval++; }
       }
       const cats = Object.keys(byCat).sort((a, b) => D.PRIMARY_ORDER.indexOf(a) - D.PRIMARY_ORDER.indexOf(b)).map(c => ({
         cat: c, primary: byPrimary[c] ? byPrimary[c].identities : 0, levels: byPrimary[c] ? byPrimary[c].levels : { critical: 0, high: 0, medium: 0, low: 0 }, ...byCat[c]
@@ -395,7 +400,7 @@
           }
           const pd = isA ? (x.perim === 'learned' ? Math.max(0, x.hist - 30) : null) : x.perimDay;
           if (pd !== null && pd >= bk.a) learned++;
-          if (x.logs !== 'none' && x.discovered - minH >= bk.a) hist++;
+          if (x.logs !== 'none' && x.hist >= minH && Math.min(x.hist, x.discovered) - minH >= bk.a) hist++;
           if (!isA && x.permGrowth.length) { if (x.permGrowth.some(g => g.k === 'perm' && g.d >= bk.a && g.d < bk.b)) pg++; if (x.permGrowth.some(g => g.k === 'scope' && g.d >= bk.a && g.d < bk.b)) sg++; }
         }
         S.discovered.push(disc); S.startDeviating.push(start); S.recurring.push(rec); S.stopped.push(stop); S.noRecords.push(nore);
@@ -495,6 +500,11 @@
         if (F.provider && (k === 'type' || k === 'scope')) opts = opts.filter(op => F.provider.has(op.provider));
         out[k] = opts;
       });
+      if (scope === 'agents') {
+        const idx = baseIdx(o, d, scope, F, 'type'), m = new Map();
+        idx.forEach(i => { const ts = new Set(items[i].execIds.map(id => o.ds.identities[o.idIdx.get(id)].type)); ts.forEach(t => m.set(t, (m.get(t) || 0) + 1)); });
+        out.type = [...m].map(([v, c]) => ({ value: v, label: D.NHI_TYPES[v].label, count: c, provider: D.NHI_TYPES[v].provider })).sort((a, b) => b.count - a.count).filter(op => !F.provider || F.provider.has(op.provider));
+      }
       out.period = PERIODS.map(p => ({ value: p, label: `Últimos ${p} días`, available: o.ds.obsDays >= p }));
       o.cache.set(ck, out);
       return out;
@@ -566,7 +576,7 @@
         act[i].forEach(dv => {
           if (catFilter && dv.c !== catFilter && !String(q.drill).startsWith('primary')) return;
           patterns++; events += dv.n; mix[dv.p]++; cats[dv.c] = (cats[dv.c] || 0) + 1;
-          if (dv.f < 7) detect.d7++; else if (dv.f < 30) detect.d30++; else detect.older++;
+          if (dv.f <= 7) detect.d7++; else if (dv.f <= 30) detect.d30++; else detect.older++;
         });
       });
       const top = m => [...m].sort((a, b) => b[1] - a[1]).slice(0, 6);

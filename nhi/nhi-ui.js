@@ -80,7 +80,10 @@ const IND = {
   owner_assigned: ['Con responsable asignado', 'Responsable declarado en etiquetas, CMDB o campañas.', 'Declarado'],
   evaluable: ['Con perímetro de comportamiento evaluable', 'Perímetro aprendido por el motor de comportamiento (ventana de 90 días, mínimo 14 días de histórico).', 'Motor de perímetros CERTIK'],
   deviating: ['Con desviaciones respecto a su comportamiento habitual', 'Al menos una desviación de su propio perímetro observada en el periodo. Desviación histórica ≠ operación no autorizada.', 'Motor de perímetros CERTIK'],
-  unused: ['Sin uso observado en el periodo', 'Con registros disponibles y sin actividad atribuida en el periodo. Las identidades sin registros no se incluyen.', 'Registros de actividad cloud'],
+  unused: ['Sin uso observado en el periodo', 'Registros completos que cubren todo el periodo y ninguna actividad atribuida. Las identidades con cobertura parcial, histórico más corto que el periodo o sin registros no se incluyen.', 'Registros de actividad cloud'],
+  unused_unknown: ['Uso en el periodo: no evaluable', 'Sin actividad en los registros disponibles, pero la cobertura es parcial o el histórico es más corto que el periodo: no se puede afirmar ausencia de uso.', '—'],
+  started: ['Comienzan a desviarse en el periodo', 'Su primera desviación respecto a su perímetro se detectó dentro del periodo.', 'Motor de perímetros CERTIK'],
+  stopped: ['Desviaciones que han dejado de observarse', 'Observadas en el periodo, sin repetición en los últimos 7 días, mientras la identidad seguía generando registros completos. La ausencia de registros no se interpreta como resolución.', 'Motor de perímetros + registros'],
   activity_unknown: ['Actividad desconocida (sin registros)', 'No hay fuentes de registros que cubran la identidad: no se puede afirmar uso ni ausencia de uso.', '—'],
   persistent: ['Con credenciales persistentes', 'Claves de acceso, secretos o certificados de larga duración (no temporales ni gestionados).', 'Inventario IAM'],
   old_creds: ['Credenciales antiguas sin rotación observada', 'Credencial persistente con más de 90 días y sin rotación observada en el histórico disponible.', 'Inventario IAM + histórico de cambios'],
@@ -105,7 +108,6 @@ const IND = {
   unattributable: ['Sin actividad atribuible', 'Sin registros que permitan atribuir actividad a la identidad.', '—'],
   logs_partial: ['Cobertura parcial de registros', 'Sólo parte de sus servicios o eventos están cubiertos por las fuentes conectadas.', 'Fuentes conectadas'],
   new_period: ['Nuevas en el periodo', 'Descubiertas por CERTIK dentro del periodo seleccionado (excluye el inventario inicial).', 'Inventario CERTIK'],
-  stopped: ['Desviaciones que han dejado de observarse', 'Sin repetición en ≥ 7 días mientras la identidad seguía generando registros completos. La ausencia de registros no se interpreta como resolución.', 'Motor de perímetros + registros'],
   perm_growth: ['Incrementos de permisos o alcance', 'Cambios de configuración IAM que amplían permisos o ámbito en el periodo (no es actividad ejecutada).', 'Histórico de cambios IAM'],
   // Agentes
   active: ['Agentes activos', 'Agentes con actividad observada en el periodo.', 'Telemetría de plataformas agénticas + registros cloud'],
@@ -125,9 +127,11 @@ const IND = {
   external: ['Con integraciones externas', 'Usa herramientas o APIs de terceros.', 'Registro de herramientas'],
   invokes_agents: ['Agentes que invocan a otros agentes', 'Relaciones agente → agente observadas o deducidas.', 'Telemetría de plataformas agénticas']
 };
-function indTitle(key, scope) {
+function indTitle(key, scope) { try { return indTitleRaw(key, scope); } catch (e) { return String(key); } }
+function indTitleRaw(key, scope) {
   const parts = String(key).split('&');
-  return parts.map(k => { const [a, v] = k.split(':'); if (IND[k]) return IND[k][0];
+  return parts.map(k => { const [a, ...rest] = k.split(':'); const v = decodeURIComponent(rest.join(':')); if (IND[k]) return IND[k][0];
+    if (a === 'catpattern') { const [c, p] = v.split(':'); return `${catLabel(c)} · ${PATTERN_LABEL[p].toLowerCase()}`; }
     switch (a) {
       case 'perim': return PERIM_LABEL[v]; case 'primary': return `Motivo principal: ${catLabel(v)}`; case 'cat': return catLabel(v);
       case 'inside_type': return `Dentro de su perímetro · ${nhiLabel('type', v)}`; case 'pattern': return `Desviaciones: ${PATTERN_LABEL[v].toLowerCase()}`;
@@ -158,7 +162,7 @@ function legendRows(rows, total, scope) {
 }
 function stackBar(rows, total, scope, label) {
   if (!total) return `<div class="stackbar" style="background:#eef2f8" aria-label="${esc(label)} sin datos"></div>`;
-  return `<div class="stackbar" role="group" aria-label="${esc(label)}">${rows.filter(r => r.count > 0).map(r => r.drill ? `<button style="flex:${r.count};background:${r.color}" data-action="nhi-drill" data-id="${esc(r.drill)}" data-scope="${scope}" data-tip="<b>${esc(r.label)}</b><br>${fmt(r.count)} · ${pctOf(r.count, total)}%" aria-label="${esc(r.label)}: ${r.count}"></button>` : `<span style="flex:${r.count};background:${r.color}" data-tip="<b>${esc(r.label)}</b><br>${fmt(r.count)} · ${pctOf(r.count, total)}%"></span>`).join('')}</div>`;
+  return `<div class="stackbar" role="group" aria-label="${esc(label)}">${rows.filter(r => r.count > 0).map(r => r.drill ? `<button style="flex:${r.count};background:${r.color}" data-action="nhi-drill" data-id="${esc(r.drill)}" data-scope="${scope}" data-tip="${esc(`<b>${esc(r.label)}</b><br>${fmt(r.count)} · ${pctOf(r.count, total)}%`)}" aria-label="${esc(r.label)}: ${r.count}"></button>` : `<span style="flex:${r.count};background:${r.color}" data-tip="${esc(`<b>${esc(r.label)}</b><br>${fmt(r.count)} · ${pctOf(r.count, total)}%`)}"></span>`).join('')}</div>`;
 }
 function indRow(r, total, scope) {
   if (r.na) return `<div class="ind na" data-tip="${esc('Datos necesarios: ' + r.na)}"><div class="t">${esc(r.label)}<small>Información no disponible · ${esc(r.na)}</small></div><div></div><div class="n">No disp.</div><span></span></div>`;
@@ -208,12 +212,12 @@ function filterBar(st, scope, s) {
 }
 function filterPop(st, scope, k) {
   let opts = [];
-  try { opts = NHI.api.facets(nhiCtx(), { scope: k === 'type' ? 'nhi' : scope, filters: k === 'type' && scope === 'agents' ? { provider: st.filters.provider } : st.filters, period: st.period })[k] || []; } catch (e) { opts = []; }
+  try { opts = NHI.api.facets(nhiCtx(), { scope, filters: st.filters, period: st.period })[k] || []; } catch (e) { opts = []; }
   const q = st.fsearch.trim().toLowerCase();
   const sel = new Set(st.filters[k] || []);
   const shown = opts.filter(o => !q || o.label.toLowerCase().includes(q) || (o.hint || '').toLowerCase().includes(q));
   const many = opts.length > 8;
-  const countNote = k === 'type' && scope === 'agents' ? 'identidades de ejecución' : scope === 'agents' ? 'agentes' : 'identidades';
+  const countNote = scope === 'agents' ? 'agentes' : 'identidades';
   return `<div class="nhi-pop" role="dialog" aria-label="Filtro ${esc(filterName(k, st))}">
     ${many ? `<div class="searchbox" style="max-width:none">${icon('search', 'sm')}<input id="nhi-fsearch" class="input" data-nhi-input="fsearch" placeholder="Buscar entre ${fmt(opts.length)} valores" value="${esc(st.fsearch)}" autocomplete="off"></div>` : ''}
     <div class="nhi-opts">${shown.slice(0, 80).map(o => `<button class="nhi-opt ${sel.has(String(o.value)) ? 'on' : ''}" data-action="nhi-fopt" data-field="${k}" data-id="${esc(o.value)}"><span class="box">${sel.has(String(o.value)) ? icon('check', 'tiny') : ''}</span><span>${esc(o.label)}${o.hint ? `<small>${esc(o.hint)}</small>` : ''}</span><span class="cnt">${fmt(o.count)}</span></button>`).join('') || '<div class="small muted" style="padding:8px">Sin valores disponibles con los filtros actuales.</div>'}
@@ -293,7 +297,7 @@ function fenceSvg(m, opt = {}) {
     const lblY = y + r + 15;
     const tip = n.tip || `<b>${esc(n.label)}</b><br>${fmt(n.count)} ${opt.unit || 'identidades'}`;
     const interactive = n.drill && !opt.static;
-    return `<g class="obs-node ${opt.sel === n.drill ? 'sel' : ''}" ${interactive ? `data-action="${opt.action || 'nhi-drill'}" data-id="${esc(n.drill)}" data-scope="${opt.scope || 'nhi'}" tabindex="0" role="button" aria-label="${esc(n.label)}: ${n.count === undefined ? '' : n.count}"` : ''} data-tip="${esc(tip)}">
+    return `<g class="obs-node ${interactive ? '' : 'static'} ${opt.sel === n.drill ? 'sel' : ''}" ${interactive ? `data-action="${opt.action || 'nhi-drill'}" data-id="${esc(n.drill)}" data-scope="${opt.scope || 'nhi'}" tabindex="0" role="button" aria-label="${esc(n.label)}: ${n.count === undefined ? '' : n.count}"` : ''} data-tip="${esc(tip)}">
       <circle class="halo" cx="${x}" cy="${y}" r="${r + 9}" fill="${kind === 'unk' ? '#8ea0bd' : fill}" opacity=".18"/>${ring}
       <circle class="core" cx="${x}" cy="${y}" r="${r}" fill="${fill}" fill-opacity="${kind === 'unk' ? 0 : .9}" stroke="${stroke}" stroke-width="${kind === 'unk' ? 1.6 : 1.2}" ${kind === 'unk' ? 'stroke-dasharray="3 3"' : ''}/>
       ${n.count !== undefined && n.count !== null ? `<text x="${x}" y="${y + 3.6}" text-anchor="middle" font-size="${r > 17 ? 11 : 9.5}" font-weight="800" fill="${kind === 'unk' ? '#cfdcf0' : '#071b45'}">${n.count >= 10000 ? Math.round(n.count / 1000) + 'k' : fmt(n.count)}</text>` : ''}
@@ -354,7 +358,7 @@ function obsModule(s, scope) {
   const side = `<div class="obs-side"><div class="eyebrow">Agrupaciones · motivo principal</div>
     ${cats.length ? cats.map(c => `<button class="obs-item" data-action="nhi-drill" data-id="primary:${c.cat}" data-scope="${scope}" data-tip="${esc(`<b>${catLabel(c.cat)}</b><br>${fmt(c.primary)} ${unit} (motivo principal)<br>${fmt(c.identities)} presentan esta desviación por cualquier motivo<br>${fmt(c.patterns)} patrones · ${fmt(c.events)} eventos`)}"><span class="glyph" style="color:${outColor((c.levels.critical + c.levels.high) / Math.max(1, c.primary))}">${icon(NhiData.DEV_CATS[c.cat].icon, 'tiny')}</span><span>${esc(catShort(c.cat))}<small>${fmt(c.patterns)} patrones · ${c.mix.recurring} recurrentes</small></span><span class="num">${fmt(c.primary)}</span></button>`).join('') : `<div class="small" style="color:#a9c3e6;padding:6px 0">${O.evaluable ? `Sin desviaciones en el periodo entre los ${unit} evaluables.` : 'Sin perímetros aprendidos: no se puede afirmar comportamiento normal ni anómalo.'}</div>`}
     ${!O.evaluable ? '' : `<button class="obs-item" data-action="nhi-drill" data-id="perim:inside" data-scope="${scope}"><span class="glyph" style="color:#2fd3b1">${icon('fence', 'tiny')}</span><span>Dentro de su perímetro<small>comportamiento coherente con su histórico</small></span><span class="num">${fmt(O.states.inside)}</span></button>`}
-    ${isA && O.purpose ? `<button class="obs-item" data-action="nhi-drill" data-id="out_purpose_habitual" data-scope="agents" style="border-color:#9b87ff55"><span class="glyph" style="color:#b9abff">${icon('target', 'tiny')}</span><span>Habitual sin propósito<small>${fmt(O.purpose.inside)} dentro · ${fmt(O.purpose.outside)} fuera · ${fmt(O.purpose.notEvaluable)} sin perímetro</small></span><span class="num">${fmt(O.purpose.inside + O.purpose.outside + O.purpose.notEvaluable)}</span></button>` : ''}
+    ${isA && O.purpose ? `<button class="obs-item" data-action="nhi-drill" data-id="out_purpose_habitual" data-scope="agents" style="border-color:#9b87ff55"><span class="glyph" style="color:#b9abff">${icon('target', 'tiny')}</span><span>Habitual sin propósito<small>${fmt(O.purpose.inside)} dentro de la valla · ${fmt(O.purpose.outside)} además con desviaciones</small></span><span class="num">${fmt(O.purpose.inside + O.purpose.outside)}</span></button>` : ''}
     <div class="obs-legend"><span><i style="background:#2fd3b1"></i>Dentro de su valla</span><span><i style="background:#f2c063"></i><i style="background:#ef5870;margin-left:-4px"></i>Fuera · color = % riesgo alto/crítico</span><span><i style="border:1.5px dashed #8ea0bd"></i>Sin perímetro</span>${isA ? '<span><i style="background:#9b87ff"></i>No justificado por propósito</span>' : ''}<span><i style="border:1.5px solid #f3935a"></i>Anillo: recurrente · discontinuo: emergente</span></div></div>`;
   return `<section class="obs" aria-label="Observatorio de comportamiento">
     <div class="obs-copy"><div class="engine-live"><span class="dot pulse"></span> OBSERVATORIO DE COMPORTAMIENTO</div>
@@ -405,7 +409,7 @@ function lineChart(cfg) {
 const lastVal = v => { for (let i = v.length - 1; i >= 0; i--) if (v[i] !== null) return v[i]; return null; };
 function chartBox(c, scope) {
   const last = c.series.map(sr => { const v = sr.values.filter(x => x !== null); return v.length ? v.reduce((a, b) => a + b, 0) : null; });
-  return `<button class="chart" data-action="nhi-drill" data-id="${esc(c.drill)}" data-scope="${scope}" aria-label="${esc(c.title)}: ver listado"><h4>${esc(c.title)}<span>${c.total || ''}</span></h4><div class="cap">${c.cap}</div>${lineChart(c)}<div class="clegend">${c.series.map((sr, i) => `<span><i class="${sr.dash ? 'dash' : ''}" style="background:${sr.color};color:${sr.color}"></i>${esc(sr.name)} · ${c.cumulative || sr.state ? `${fmt(lastVal(sr.values))} al cierre` : `${fmt(last[i])} en el periodo`}</span>`).join('')}</div></button>`;
+  return `<button class="chart" data-action="nhi-drill" data-id="${esc(c.drill)}" data-scope="${scope}" aria-label="${esc(c.title)}: ver listado"><h4>${esc(c.title)}<span>${c.total || ''}</span></h4><div class="cap">${c.cap}</div>${lineChart(c)}<div class="clegend">${c.series.map((sr, i) => `<span><i class="${sr.dash ? 'dash' : ''}" style="background:${sr.color};color:${sr.color}"></i>${esc(sr.name)} · ${c.cumulative || sr.state ? `${fmt(lastVal(sr.values))} al cierre` : `${fmt(sr.unique !== undefined ? sr.unique : last[i])} en el periodo`}</span>`).join('')}</div></button>`;
 }
 function evolutionModule(s, scope) {
   const V = s.series.values, B = s.series.buckets, isA = scope === 'agents', u = isA ? 'agentes' : 'identidades';
@@ -413,8 +417,8 @@ function evolutionModule(s, scope) {
   const noEval = !s.kpi.evaluable.count, nil = arr => arr.map(() => null);
   const charts = [
     { title: isA ? 'Nuevos agentes identificados' : 'Nuevas identidades descubiertas', cap: `${u} por ${step}`, drill: 'new_period', series: [{ name: 'Descubiertas', values: V.discovered, color: '#2575f5' }] },
-    { title: 'Comienzan a desviarse y recurrentes', cap: `${u} con su primera desviación vs con desviaciones recurrentes activas`, drill: 'deviating', na: noEval, series: [{ name: 'Primera desviación', values: noEval ? nil(V.startDeviating) : V.startDeviating, color: '#2575f5' }, { name: 'Recurrentes activas', values: noEval ? nil(V.recurring) : V.recurring, color: '#c26a1a', state: true }] },
-    { title: 'Desviaciones que dejan de observarse', cap: isA ? 'La telemetría agéntica no confirma continuidad: no se dan por resueltas' : 'Sólo cuenta si la identidad siguió generando registros completos', drill: isA ? 'deviating' : 'stopped', na: noEval, series: [...(isA ? [] : [{ name: 'Dejan de observarse', values: noEval ? nil(V.stopped) : V.stopped, color: '#0e9c80' }]), { name: 'Sin registros posteriores', values: noEval ? nil(V.noRecords) : V.noRecords, color: '#8ea0bd', dash: true }] },
+    { title: 'Comienzan a desviarse y recurrentes', cap: `${u} con su primera desviación vs con desviaciones recurrentes activas`, drill: 'started', na: noEval, series: [{ name: 'Primera desviación', values: noEval ? nil(V.startDeviating) : V.startDeviating, color: '#2575f5' }, { name: 'Recurrentes activas', values: noEval ? nil(V.recurring) : V.recurring, color: '#c26a1a', state: true }] },
+    { title: 'Desviaciones que dejan de observarse', cap: isA ? 'La telemetría agéntica no confirma continuidad: no se dan por resueltas' : 'Sólo cuenta si la identidad siguió generando registros completos', drill: isA ? 'deviating' : 'stopped', na: noEval, series: [...(isA ? [] : [{ name: 'Dejan de observarse', values: noEval ? nil(V.stopped) : V.stopped, color: '#0e9c80', unique: s.kpi.stopped.count }]), { name: 'Sin registros posteriores', values: noEval ? nil(V.noRecords) : V.noRecords, color: '#8ea0bd', dash: true }] },
     { title: 'Perímetros aprendidos e histórico suficiente', cap: `${u} acumuladas al final de cada ${step}`, drill: 'evaluable', cumulative: true, series: [{ name: 'Perímetro aprendido', values: V.perimLearned, color: '#2575f5' }, { name: 'Histórico ≥ 14 días', values: V.histSufficient, color: '#0e9c80' }] }
   ];
   if (!isA) charts.push({ title: 'Alcance concedido vs actividad ejecutada', cap: 'Cambios de configuración IAM frente a nuevas operaciones realmente ejecutadas', drill: 'perm_growth', series: [{ name: 'Más permisos', values: V.permGrowth, color: '#2575f5' }, { name: 'Más alcance', values: V.scopeGrowth, color: '#7a63f4' }, { name: 'Nuevas operaciones ejecutadas', values: V.newOps, color: '#c26a1a', dash: true }] });
@@ -439,7 +443,7 @@ function exposureModule(s) {
       { label: 'Privilegios elevados', sub: 'administración o modificación de IAM', count: K.elevated.count, drill: 'elevated', color: '#ef5870' },
       { label: 'Acceso a secretos o recursos sensibles', sub: 'almacenes de secretos y datos clasificados', count: K.sensitive.count, drill: 'sensitive', color: '#ef5870' },
       naUsage ? { label: 'Accesos aparentemente sin uso', na: naUsage } : { label: 'Accesos aparentemente sin uso', sub: `≥ 60 % de permisos sin uso · ${fmt(K.unused_perms_unknown.count)} no evaluables`, count: K.unused_perms.count, drill: 'unused_perms', color: '#4f7fd9' },
-      { label: 'Sin uso observado en el periodo', sub: `con registros disponibles · ${fmt(K.activity_unknown.count)} sin registros (desconocido)`, count: K.unused.count, drill: 'unused', color: '#4f7fd9' }
+      { label: 'Sin uso observado en el periodo', sub: `registros completos que cubren el periodo · ${fmt(K.unused_unknown.count + K.activity_unknown.count)} no evaluables (cobertura parcial, histórico corto o sin registros)`, count: K.unused.count, drill: 'unused', color: '#4f7fd9' }
     ]],
     ['Riesgo asociado al comportamiento', !K.evaluable.count ? [{ label: 'Comportamiento', na: 'perímetros aprendidos (al menos 14 días de histórico atribuible y aprendizaje completado)' }] : [
       { label: 'Con desviaciones en el periodo', sub: 'respecto a su propio perímetro', count: K.deviating.count, drill: 'deviating', color: '#f3935a' },
@@ -483,7 +487,7 @@ function coverageModule(s, scope) {
   const C = s.coverage, T = C.total, K = s.kpi, isA = scope === 'agents';
   const rows = C.rows.map(r => {
     const segs = Object.keys(EVC).filter(k => r[k]).map(k => ({ label: `${r.label}: ${EVC[k][0]}`, count: r[k], color: EVC[k][1], drill: (COV_DRILL[scope][r.key] || {})[k] || null }));
-    return `<div class="cov-row"><span class="nm">${esc(r.label)}</span>${stackBar(segs, T, scope, r.label)}<span class="t">${pctOf(r.observed + r.declared, T)}% conocido</span></div>`;
+    return `<div class="cov-row"><span class="nm">${esc(r.label)}</span>${stackBar(segs, T, scope, r.label)}<span class="t">${pctOf(T - (r.unknown || 0), T)}% conocido</span></div>`;
   }).join('');
   const src = s.sources.length ? `<table class="src-table"><thead><tr><th>Fuente</th><th>Proveedor</th><th>Periodo observado</th><th>Cobertura estimada</th></tr></thead><tbody>${s.sources.map(x => `<tr><td>${esc(x.name)}</td><td>${x.provider === 'Multi' ? 'Multicloud' : cloudTag(x.provider)}</td><td>últimos ${x.from} días</td><td>${Math.round(x.coverage * 100)}%</td></tr>`).join('')}</tbody></table>` : '<div class="small muted">No hay fuentes de registros conectadas.</div>';
   const na = [];
@@ -516,7 +520,7 @@ function purposeModule(s) {
   const K = s.kpi, T = s.total;
   const parts = [['validated', '#0e9c80'], ['pending', '#c26a1a'], ['undefined', '#8ea0bd']].map(([k, c]) => ({ k, c, n: K[`purpose:${k}`].count }));
   return `<section class="panel nhi-mod"><h3>${icon('target', 'sm')} Gobierno del propósito</h3><p class="sub">Para qué existe cada agente. El comportamiento habitual y el propósito autorizado son conceptos distintos: una operación puede ser habitual desde hace meses y no estar justificada.</p>
-  <div class="purpose-bar">${parts.filter(p => p.n).map(p => `<button style="flex:${p.n};background:${p.c}" data-action="nhi-drill" data-id="purpose:${p.k}" data-scope="agents" data-tip="<b>${PURPOSE_LABEL[p.k]}</b><br>${fmt(p.n)} agentes · ${pctOf(p.n, T)}%">${pctOf(p.n, T) >= 12 ? `${fmt(p.n)}` : ''}</button>`).join('')}</div>
+  <div class="purpose-bar">${parts.filter(p => p.n).map(p => `<button style="flex:${p.n};background:${p.c}" data-action="nhi-drill" data-id="purpose:${p.k}" data-scope="agents" data-tip="${esc(`<b>${PURPOSE_LABEL[p.k]}</b><br>${fmt(p.n)} agentes · ${pctOf(p.n, T)}%`)}">${pctOf(p.n, T) >= 12 ? `${fmt(p.n)}` : ''}</button>`).join('')}</div>
   ${legendRows(parts.map(p => ({ label: PURPOSE_LABEL[p.k], count: p.n, color: p.c, drill: `purpose:${p.k}` })), T, 'agents')}
   <div class="eyebrow" style="margin:14px 0 2px">Actividad no justificada por el propósito validado</div>
   <button class="violet-row" data-action="nhi-drill" data-id="out_purpose_habitual" data-scope="agents"><span>Habitual, pero fuera de su propósito<small>Dentro de su valla histórica: el comportamiento es estable, no está autorizado por su propósito.</small></span><strong>${fmt(K.out_purpose_habitual.count)}</strong></button>
@@ -530,7 +534,7 @@ function ownerModule(s) {
   <div class="owner-matrix"><div class="h">Técnico ↓ · Sponsor →</div>${st.map(x => `<div class="h">${lab[x]}</div>`).join('')}
   ${st.map((t, i) => `<div class="r">${lab[t]}</div>${st.map((sp, j) => `<button style="background:${bg(t, sp)}" data-action="nhi-drill" data-id="tech:${t}&sponsor:${sp}" data-scope="agents" aria-label="Técnico ${lab[t]}, sponsor ${lab[sp]}: ${M[i][j]}">${fmt(M[i][j])}<small>${pctOf(M[i][j], T)}%</small></button>`).join('')}`).join('')}</div>
   <p class="nhi-note">Celda verde: ambos responsables declarados. Rojo: falta alguno de forma confirmada. Gris: información no disponible, no se considera incumplimiento.</p>
-  <div class="eyebrow" style="margin:12px 0 2px">Plataformas</div>${legendRows((s.platforms || []).slice(0, 6).map((p, i) => ({ label: p.key, count: p.count, color: ['#2575f5', '#0e9c80', '#7a63f4', '#c26a1a', '#5aa8e6', '#8ea0bd'][i], drill: `platform:${p.key}` })), T, 'agents')}</section>`;
+  <div class="eyebrow" style="margin:12px 0 2px">Plataformas</div>${legendRows((s.platforms || []).slice(0, 6).map((p, i) => ({ label: p.key, count: p.count, color: ['#2575f5', '#0e9c80', '#7a63f4', '#c26a1a', '#5aa8e6', '#8ea0bd'][i], drill: `platform:${encodeURIComponent(p.key)}` })), T, 'agents')}</section>`;
 }
 function agentExposureModule(s) {
   const K = s.kpi, T = s.total, R = s.relations.totals;
@@ -541,7 +545,7 @@ function agentExposureModule(s) {
   ${indRow({ label: 'Delegación o suplantación de identidades', count: K.delegation.count, drill: 'delegation', color: '#f3935a' }, T, 'agents')}
   ${indRow({ label: 'Invocan a otros agentes', count: K.invokes_agents.count, drill: 'invokes_agents', color: '#4f7fd9' }, T, 'agents')}
   ${indRow({ label: 'Integraciones externas', sub: 'herramientas o APIs de terceros', count: K.external.count, drill: 'external', color: '#4f7fd9' }, T, 'agents')}
-  ${indRow({ label: 'Con desviaciones en el periodo', count: K.deviating.count, drill: 'deviating', color: '#f3935a' }, T, 'agents')}</section>`;
+  ${indRow(K.evaluable.count ? { label: 'Con desviaciones en el periodo', count: K.deviating.count, drill: 'deviating', color: '#f3935a' } : { label: 'Con desviaciones en el periodo', na: 'perímetros aprendidos de los agentes (30+ días de telemetría)' }, T, 'agents')}</section>`;
 }
 function relationsModule(s) {
   const R = s.relations;
@@ -567,7 +571,7 @@ function relationsModule(s) {
   const trunc = (t, n) => t.length > n ? t.slice(0, n - 1) + '…' : t;
   cols.inv.forEach(n => { g += box(pos.get(n.key), `${n.label} · ${fmt(R.invTotals[n.kind])}`, { action: 'nhi-drill', id: `invoker_kind:${n.kind}`, tip: `<b>${esc(n.label)}</b><br>${fmt(R.invTotals[n.kind])} agentes del conjunto filtrado reciben invocaciones de este tipo` }); });
   cols.ag.forEach(n => { g += box(pos.get(n.id), n.name, { action: 'nhi-open-agent', id: n.id, dot: LV_COLOR[n.level], tag: n.shared ? 'COMP.' : '', tagColor: '#ff9aab', tip: `<b>${esc(n.name)}</b><br>${esc(n.platform)} · riesgo ${LV[n.level].toLowerCase()}${n.shared ? '<br>Identidad de ejecución compartida' : ''}${n.invokedOnly ? '<br>Mostrado porque lo invoca otro agente' : ''}<br>Abrir ficha` }); });
-  cols.tg.forEach(n => { g += box(pos.get(n.key), n.label, { action: 'nhi-drill', id: n.delegation ? 'delegation' : `tool:${n.label}`, stroke: n.sensitive ? '#ef587099' : n.delegation ? '#f2a84b99' : undefined, tag: n.delegation ? (n.delegation === 'impersonation' ? 'SUPLANTA' : 'DELEGA') : n.ext ? 'EXTERNA' : '', tagColor: n.delegation ? '#f2c063' : '#9fd4ff', tip: `<b>${esc(n.label)}</b><br>${n.delegation ? 'Identidad en cuyo nombre actúa el agente' : ({ api: 'API', tool: 'Herramienta', resource: 'Recurso', identity: 'Identidad' })[n.kind] || ''}${n.ext ? ' externa' : ''}${n.sensitive ? '<br>Operaciones sensibles' : ''}<br>Ver agentes que la usan` }); });
+  cols.tg.forEach(n => { g += box(pos.get(n.key), n.label, { action: 'nhi-drill', id: n.delegation ? 'delegation' : `tool:${encodeURIComponent(n.label)}`, stroke: n.sensitive ? '#ef587099' : n.delegation ? '#f2a84b99' : undefined, tag: n.delegation ? (n.delegation === 'impersonation' ? 'SUPLANTA' : 'DELEGA') : n.ext ? 'EXTERNA' : '', tagColor: n.delegation ? '#f2c063' : '#9fd4ff', tip: `<b>${esc(n.label)}</b><br>${n.delegation ? 'Identidad en cuyo nombre actúa el agente' : ({ api: 'API', tool: 'Herramienta', resource: 'Recurso', identity: 'Identidad' })[n.kind] || ''}${n.ext ? ' externa' : ''}${n.sensitive ? '<br>Operaciones sensibles' : ''}<br>Ver agentes que la usan` }); });
   return `<section class="panel nhi-mod"><div class="space top-align"><div><h3>Mapa de relaciones</h3><p class="sub">Vista compacta de los ${R.shownAgents} agentes de mayor riesgo del conjunto filtrado. El resto se consulta en el listado.</p></div><button class="btn outline sm" data-action="nhi-drill" data-id="all" data-scope="agents">Ver los ${fmt(R.totalAgents)} agentes</button></div>
   <div class="relmap"><svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Mapa de relaciones agénticas"><defs><marker id="arr" markerWidth="7" markerHeight="7" refX="6" refY="3.5" orient="auto"><path d="M0 0 7 3.5 0 7Z" fill="#2fd3b1"/></marker></defs>${g}</svg></div>
   <div class="rel-legend"><span><i style="border-color:#7cd8ff"></i>Invoca</span><span><i style="border-color:#8ea0bd"></i>Usa</span><span><i style="border-color:#ef5870"></i>Operación sensible</span><span><i style="border-color:#2fd3b1"></i>Agente → agente</span><span><i style="border-color:#f2a84b"></i>Delegación / suplantación</span><span><i style="border-color:#5d7090"></i>Observada</span><span><i style="border-color:#5d7090;border-top-style:dashed"></i>Deducida</span><span><i style="border-color:#5d7090;border-top-style:dotted"></i>Declarada</span></div></section>`;

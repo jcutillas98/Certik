@@ -266,8 +266,9 @@
       if (purpose === 'validated' && chance(.24)) {
         const k = chance(.7) ? 1 : 2;
         for (let j = 0; j < k; j++) {
-          const habitual = chance(.65); // habitual = forma parte de su comportamiento aprendido desde hace tiempo
-          outPurpose.push({ c: pick(['new_operation', 'new_resource', 'new_tool', 'new_service']), habitual, since: habitual ? int(35, Math.max(36, hist)) : int(0, 20) });
+          // habitual = forma parte de su comportamiento aprendido; sólo es posible con perímetro aprendido.
+          const habitual = perim === 'learned' && hist >= 36 && chance(.65);
+          outPurpose.push({ c: pick(['new_operation', 'new_resource', 'new_tool', 'new_service']), habitual, since: habitual ? int(35, hist) : int(0, Math.min(20, Math.max(0, hist))) });
         }
       }
       const invokers = [];

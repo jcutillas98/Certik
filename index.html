@@ -98,7 +98,7 @@ const recommendText=g=>g.recommend==='revocar'?`Recomendamos solicitar la revoca
 const stats=()=>{const gs=activeGrants();return {identities:new Set(gs.map(g=>g.email)).size,grants:gs.length,priv:gs.filter(g=>['Contributor','PowerUserAccess','Project Editor'].includes(g.role)).length,unused:gs.filter(g=>g.days>60).length,noMfa:gs.filter(g=>!g.mfa).length,risks:gs.filter(g=>g.risk>=75).length,projects:projectBase.length}};
 let toastTimer;
 function toast(msg){const el=document.getElementById('toast');el.innerHTML=icon('check')+`<span>${esc(msg)}</span>`;el.classList.add('show');clearTimeout(toastTimer);toastTimer=setTimeout(()=>el.classList.remove('show'),3400)}
-function navigate(view){session.view=view;session.projectId=null;session.drawer=null;session.modal=null;session.reviewExpand=null;render();document.querySelector('.workspace')?.scrollIntoView({block:'start'})}
+function navigate(view){if(session.nhi){session.nhi.stack=[];session.nhi.open=null}session.view=view;session.projectId=null;session.drawer=null;session.modal=null;session.reviewExpand=null;render();document.querySelector('.workspace')?.scrollIntoView({block:'start'})}
 function openProject(id,tab='overview'){session.drawer='project';session.projectId=id;session.projectTab=tab;render()}
 function openGrant(id){session.drawer='grant';session.identityId=id;render()}
 function openCampaign(id){session.campaignId=id;session.view=session.role==='admin'?'campaigns':'myCampaigns';session.reviewFilter='all';session.reviewExpand=null;render()}
