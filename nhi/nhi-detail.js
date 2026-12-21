@@ -4,6 +4,9 @@
  * El contexto (filtros, periodo, pila de paneles y desplazamiento) se conserva al volver.
  */
 'use strict';
+// Misma escala que el motor (incluye «Crítico» ≥ 90); el riskPill general sólo conoce Alto/Medio/Bajo.
+const nhiRiskPill = r => { const l = NhiEngine.levelOf(r); return pill(`${r}/100 · ${LV[l]}`, l === 'critical' || l === 'high' ? 'red' : l === 'medium' ? 'amber' : 'green'); };
+const jumpTo = y => window.scrollTo({ top: y, left: 0, behavior: 'instant' });
 const nhiTop = () => { const st = nhiState(); return st.stack[st.stack.length - 1]; };
 const saveDrawerScroll = () => { const t = nhiTop(), el = document.querySelector('.drawer'); if (t && el) t.scroll = el.scrollTop; };
 const restoreDrawerScroll = () => { const t = nhiTop(), el = document.querySelector('.drawer'); if (t && el) el.scrollTop = t.scroll || 0; };
@@ -96,7 +99,7 @@ function identityDrawer(e) {
   const kv = arr => `<div class="kv">${arr.map(([a, b]) => `<div><span>${a}</span><span>${b}</span></div>`).join('')}</div>`;
   const kv1 = arr => `<div class="kv" style="grid-template-columns:1fr">${arr.map(([a, b]) => `<div><span>${a}</span><span>${b}</span></div>`).join('')}</div>`;
   const meter = (l, v) => `<div><small>${l}</small><div class="space"><b class="num">${v}/100</b>${lvl(NhiEngine.levelOf(v))}</div><div class="meter"><b style="width:${v}%;background:${LV_COLOR[NhiEngine.levelOf(v)]}"></b></div></div>`;
-  return `${drawerHead('NON-HUMAN IDENTITY · FICHA', esc(x.name), `${esc(x.typeLabel)} · ${esc(x.scopeObj ? x.scopeObj.nativeId : '')} · ${esc(x.env)}`, `<div class="flex" style="margin-top:12px">${cloudTag(x.provider)} ${riskPill(x.risk)} ${x.agents.length ? pill(`Identidad de ejecución de ${x.agents.length} agente${x.agents.length > 1 ? 's' : ''}`, 'purple') : ''}</div>`)}
+  return `${drawerHead('NON-HUMAN IDENTITY · FICHA', esc(x.name), `${esc(x.typeLabel)} · ${esc(x.scopeObj ? x.scopeObj.nativeId : '')} · ${esc(x.env)}`, `<div class="flex" style="margin-top:12px">${cloudTag(x.provider)} ${nhiRiskPill(x.risk)} ${x.agents.length ? pill(`Identidad de ejecución de ${x.agents.length} agente${x.agents.length > 1 ? 's' : ''}`, 'purple') : ''}</div>`)}
   <div class="drawer-body">
     <div class="panel panel-inner"><h3>Riesgo</h3><p class="small" style="margin-bottom:12px">Resultado del motor de riesgo de CERTIK, separado por origen.</p><div class="riskparts">${meter('De la propia identidad', x.rId)}${meter('De sus accesos', x.rAcc)}${meter('De su comportamiento', x.rBeh)}</div></div>
     <div class="panel panel-inner" style="margin-top:14px"><h3>¿Cómo actúa esta identidad?</h3><div class="relationship"><div class="relbox"><span>CREDENCIAL</span><strong>${esc(credTxt)}</strong></div>${icon('arrow')}<div class="relbox"><span>IDENTIDAD</span><strong>${esc(x.typeLabel)}</strong></div>${icon('arrow')}<div class="relbox"><span>ÁMBITO</span><strong>${esc(x.scopeObj ? x.scopeObj.nativeId : '')}</strong></div>${icon('arrow')}<div class="relbox"><span>CLOUD ACCOUNT</span><strong>${esc(acc ? acc.name : x.account)}</strong></div></div>${kv([['Rotación', rot], ...acc2])}</div>
@@ -124,7 +127,7 @@ function agentDrawer(e) {
   const fence = `<div class="fence-mini">${fenceSvg(model, { single: true, static: true, muted: !learned, center: learned ? '' : PERIM_LABEL[a.perim], aria: 'Perímetro individual del agente' })}</div>`;
   const kv = arr => `<div class="kv" style="grid-template-columns:1fr">${arr.map(([x, y]) => `<div><span>${x}</span><span>${y}</span></div>`).join('')}</div>`;
   const rel = (arr, f) => arr.length ? arr.map(f).join('') : '<p class="micro muted">Sin relaciones registradas.</p>';
-  return `${drawerHead('AGENTIC IDENTITY · FICHA', esc(a.name), `${esc(a.platform)} · ${esc(a.scopeObj ? a.scopeObj.nativeId : '')} · ${esc(a.env)}`, `<div class="flex" style="margin-top:12px">${cloudTag(a.provider)} ${riskPill(a.risk)} ${a.shared ? pill('Identidad de ejecución compartida', 'red') : ''}</div>`)}
+  return `${drawerHead('AGENTIC IDENTITY · FICHA', esc(a.name), `${esc(a.platform)} · ${esc(a.scopeObj ? a.scopeObj.nativeId : '')} · ${esc(a.env)}`, `<div class="flex" style="margin-top:12px">${cloudTag(a.provider)} ${nhiRiskPill(a.risk)} ${a.shared ? pill('Identidad de ejecución compartida', 'red') : ''}</div>`)}
   <div class="drawer-body">
     <div class="nhi-grid c2" style="margin-bottom:0"><div class="panel panel-inner"><h3>Quién responde</h3>${kv([['Responsable técnico', a.techState === 'assigned' ? `${esc(a.techOwner)} ${evTag('declared')}` : a.techState === 'none' ? evTag('absent') : evTag('unknown')], ['Responsable funcional (sponsor)', a.sponsorState === 'assigned' ? `${esc(a.sponsor)} ${evTag('declared')}` : a.sponsorState === 'none' ? evTag('absent') : evTag('unknown')], ['Estado de gobierno', GOV_LABEL[a.gov]], ['Atribución de actividad', ({ full: 'Completa', partial: 'Parcial', none: 'Sin atribución' })[a.attribution]]])}</div>
     <div class="panel panel-inner"><h3>Para qué existe</h3><p class="small" style="margin:4px 0 8px"><span class="st ${a.purpose === 'validated' ? 'inside' : a.purpose === 'pending' ? 'outside' : 'unk'}">${PURPOSE_LABEL[a.purpose]}</span></p><p class="small">${a.purposeText ? esc(a.purposeText) : 'Sin propósito declarado: no se puede contrastar su actividad.'}</p>
@@ -192,13 +195,13 @@ function nhiAct(action, el) {
     case 'nhi-page': { const t = nhiTop(); if (t) { saveDrawerScroll(); t.page = Math.max(0, Number(id)); render(); restoreDrawerScroll(); } break; }
     case 'nhi-project': saveDrawerScroll(); session.drawer = 'project'; session.projectId = id; session.projectTab = 'overview'; render(); break;
     case 'nhi-apply': { st.filters[field] = [...new Set([...(st.filters[field] || []), id])]; st.stack = []; session.drawer = null; render(); toast(`Filtro aplicado: ${nhiLabel(field, id)}`); break; }
-    case 'nhi-inventory': { const t = nhiTop(); if (!t) break; saveDrawerScroll(); st.scrollY = window.scrollY; session.nhiInv = { scope: t.scope, drill: t.drill, filters: JSON.parse(JSON.stringify(st.filters)), period: st.period, page: 0, search: '' }; session.invTab = t.scope; st.returnStack = st.stack.slice(); st.stack = []; session.drawer = null; session.view = 'inventory'; render(); window.scrollTo(0, 0); break; }
+    case 'nhi-inventory': { const t = nhiTop(); if (!t) break; saveDrawerScroll(); st.scrollY = window.scrollY; session.nhiInv = { scope: t.scope, drill: t.drill, filters: JSON.parse(JSON.stringify(st.filters)), period: st.period, page: 0, search: '' }; session.invTab = t.scope; st.returnStack = st.stack.slice(); st.stack = []; session.drawer = null; session.view = 'inventory'; render(); jumpTo(0); break; }
     case 'nhi-invtab': {
       session.invTab = id;
       if (id !== 'accounts' && (!session.nhiInv || session.nhiInv.scope !== id)) session.nhiInv = { scope: id, drill: 'all', filters: JSON.parse(JSON.stringify(st.filters)), period: st.period, page: 0, search: '' };
       render(); break;
     }
-    case 'nhi-inv-page': session.nhiInv.page = Math.max(0, Number(id)); render(); window.scrollTo(0, 0); break;
+    case 'nhi-inv-page': session.nhiInv.page = Math.max(0, Number(id)); render(); jumpTo(0); break;
     case 'nhi-inv-fremove': toggle(session.nhiInv.filters, field, id); session.nhiInv.page = 0; render(); break;
     case 'nhi-inv-drillclear': session.nhiInv.drill = 'all'; session.nhiInv.page = 0; render(); break;
     case 'nhi-inv-reset': session.nhiInv.drill = 'all'; session.nhiInv.filters = {}; session.nhiInv.page = 0; render(); break;
@@ -206,7 +209,7 @@ function nhiAct(action, el) {
       session.view = 'nhi';
       // Restaura el punto exacto de la investigación: filtros, panel de detalle y desplazamiento.
       if (st.returnStack && st.returnStack.length) { st.stack = st.returnStack; session.drawer = 'nhi'; }
-      st.returnStack = null; render(); window.scrollTo(0, st.scrollY || 0); restoreDrawerScroll(); break;
+      st.returnStack = null; render(); jumpTo(st.scrollY || 0); restoreDrawerScroll(); break;
     }
     default: break;
   }
